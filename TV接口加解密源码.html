@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>AES 本地加解密工具</title>
+  <!-- 1. 引入 ElementPlus 样式（必须，否则组件样式错乱） -->
+  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+  <!-- 保留所有原有样式，无任何修改 -->
+  <style>
+    /* 全局页面重置，确保布局无默认边距 */
+    body {
+      margin: 0;
+      padding: 20px 0;
+      box-sizing: border-box;
+    }
+
+    /* 整体容器：左右文本框 + 中间组件，水平布局 */
+    #app {
+      width: 98%;
+      max-width: 1600px;
+      margin: 0 auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    /* 左右两侧文本框容器：宽度不变（45%），高度翻倍保留 */
+    .content-column {
+      width: 45%; /* 宽度保持不变，符合需求 */
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* 文本框高度保持800px（之前翻倍后的效果），宽度随容器不变 */
+    .content-column .el-textarea {
+      height: 800px; /* 保留之前的高度翻倍效果 */
+      font-size: 14px; /* 字体大小保持不变 */
+    }
+
+    .content-column .el-textarea textarea {
+      height: 100% !important; /* 同步填满外层容器高度 */
+      resize: none; /* 禁止手动调整大小，保持布局整洁 */
+    }
+
+    /* 中间核心组件容器：居中放置，紧凑排列，无任何修改 */
+    .middle-controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center; /* 组件水平居中 */
+      justify-content: flex-start;
+      gap: 15px; /* 组件之间间距均匀，新增按钮自动继承该间距 */
+      padding-top: 0;
+    }
+
+    /* 核心样式：保留select缩短效果，其他组件紧凑样式不变 */
+    .middle-controls .el-select {
+      width: fit-content; /* 自适应文字，紧凑宽度 */
+      min-width: 180px; /* 兜底宽度，不拥挤 */
+      height: unset; /* 保留原有高度 */
+      min-height: auto; /* 继承ElementPlus默认高度 */
+    }
+    .middle-controls .el-checkbox,
+    .middle-controls .el-input,
+    .middle-controls .el-button {
+      width: fit-content; /* 新增复制按钮也继承该样式，保持统一 */
+      min-width: unset; /* 取消ElementPlus默认最小宽度 */
+      margin-bottom: 0; /* 去掉原有底部外边距，用gap控制间距 */
+    }
+
+    /* 中间输入框微调：无任何修改 */
+    .middle-controls .el-input__wrapper {
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    /* 标题样式：单独居中，无任何修改 */
+    .page-title {
+      text-align: center;
+      margin: 0 auto 20px auto;
+      font-size: 24px;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+  <!-- 页面标题：单独居中放置，无任何修改 -->
+  <h2 class="page-title">AES 本地加解密工具</h2>
+
+  <!-- 挂载 Vue 应用的容器：仅新增复制按钮，其他无变化 -->
+  <div id="app">
+    <!-- 左侧：待加解密内容，无修改 -->
+    <div class="content-column">
+      <el-input
+        v-model="jsonData"
+        type="textarea"
+        placeholder="请粘贴待加解密的内容"
+      ></el-input>
+    </div>
+
+    <!-- 中间：核心控制组件，仅在执行按钮下方新增复制按钮 -->
+    <div class="middle-controls">
+      <el-select v-model="selectValue" placeholder="选择操作类型">
+        <el-option
+          v-for="item in options"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        ></el-option>
+      </el-select>
+
+      <el-checkbox v-model="checked">是否Base64加密过</el-checkbox>
+      <el-input v-model="key" placeholder="请输入加密密钥"></el-input>
+      <el-input v-model="iv" placeholder="初始向量（自动生成时间戳）" disabled></el-input>
+
+      <el-button 
+        type="success" 
+        @click="selectValue === 1 ? encryptAes() : decryptAes()"
+      >
+        {{ selectValue === 1 ? '执行加密' : '执行解密' }}
+      </el-button>
+
+      <!-- 新增：复制执行结果按钮，绑定copyResult函数，样式与整体协调 -->
+      <el-button 
+        type="primary" 
+        @click="copyResult()"
+      >
+        复制执行结果
+      </el-button>
+    </div>
+
+    <!-- 右侧：加解密结果，无修改 -->
+    <div class="content-column">
+      <el-input
+        v-model="result"
+        type="textarea"
+        placeholder="加解密结果将显示在这里"
+      ></el-input>
+    </div>
+  </div>
+
+  <!-- 2. 引入依赖库，无任何修改 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+  <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+
+  <!-- 3. 核心业务逻辑：仅新增复制函数，其他完全保留 -->
+  <script>
+    const {
+      ref
+    } = Vue;
+
+    function padTo16Byte(str) {
+      console.log("str", typeof str, str)
+      return CryptoJS.enc.Utf8.parse(str.toString().padEnd(16, '0'));
+    }
+    /**
+     * AES加密:word加密字符串，以及字符串key、iv  返回Hex
+     */
+    function Encrypt(word, keyStr, ivStr) {
+      const key = padTo16Byte(keyStr);
+      const iv = padTo16Byte(ivStr);
+      const encrypted = CryptoJS.AES.encrypt(word, key, {
+        iv
+      });
+      return encrypted.ciphertext.toString(CryptoJS.enc.Hex);
+    }
+    /**
+     * 解密:字符串 key iv  返回Utf8
+     */
+    function Decrypt(word, keyStr, ivStr) {
+      const key = padTo16Byte(keyStr);
+      const iv = padTo16Byte(ivStr);
+      const ciphertext = CryptoJS.enc.Hex.parse(word);
+      const decrypt = CryptoJS.AES.decrypt({
+        ciphertext
+      }, key, {
+        iv
+      });
+      return decrypt.toString(CryptoJS.enc.Utf8);
+    }
+
+    function decryptAesBCB(encryptedData) {
+      var dataArr = encryptedData.split("");
+      var prefixCode = CryptoJS.enc.Utf8.parse("$#").toString();
+      var suffixCode = CryptoJS.enc.Utf8.parse("#$").toString();
+      var pwdMix = dataArr
+        .splice(0, encryptedData.indexOf(suffixCode) + 4)
+        .join("");
+      var roundtimeInHax = dataArr.splice(dataArr.length - 26, 26).join("");
+      var encryptedText = dataArr.join("");
+      var pwdInHax = pwdMix.substring(
+        prefixCode.length,
+        pwdMix.length - suffixCode.length
+      );
+      var roundTime = CryptoJS.enc.Utf8.stringify(
+        CryptoJS.enc.Hex.parse(roundtimeInHax)
+      );
+      var pwd = CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Hex.parse(pwdInHax));
+      var iv = CryptoJS.enc.Utf8.parse(roundTime.padEnd(16, "0"));
+      var pkBlocks = CryptoJS.enc.Utf8.parse(pwd.padEnd(16, "0"));
+      var cipherParams = CryptoJS.lib.CipherParams.create({
+        ciphertext: CryptoJS.enc.Hex.parse(encryptedText),
+      });
+      var decryptedData = CryptoJS.enc.Utf8.stringify(
+        CryptoJS.AES.decrypt(cipherParams, pkBlocks, {
+          iv: iv,
+          mode: CryptoJS.mode.CBC,
+          padding: CryptoJS.pad.Pkcs7,
+        })
+      );
+      console.log(decryptedData);
+      return decryptedData;
+    };
+    // 字符串转Hex
+    function convertToHex(value) {
+      return CryptoJS.enc.Hex.stringify(CryptoJS.enc.Utf8.parse(value));
+    }
+    // Hex转字符串
+    function convertToString(value) {
+      return CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Hex.parse(value));
+    }
+
+    Vue.createApp({
+      components: {
+        ElInput: window.ElementPlus.ElInput,
+        ElButton: window.ElementPlus.ElButton,
+        ElSelect: window.ElementPlus.ElSelect,
+        ElOption: window.ElementPlus.ElOption,
+        ElCheckbox: window.ElementPlus.ElCheckbox,
+      },
+      setup() {
+        const jsonData = ref("");
+        const key = ref("");
+        const iv = ref(new Date().getTime());
+        const result = ref("");
+        const selectValue = ref(1);
+        const checked = ref(false);
+        const options = [{
+            value: 1,
+            label: "加密",
+          },
+          {
+            value: 0,
+            label: "解密",
+          },
+        ];
+
+        const encryptAes = async () => {
+          if (!jsonData.value) return;
+
+          try {
+            const resultData = Encrypt(jsonData.value, key.value, iv.value);
+            const keyHex = convertToHex(`$#${key.value}#$`);
+            const ivHex = convertToHex(iv.value);
+            result.value = `${keyHex}${resultData}${ivHex}`;
+          } catch (err) {
+            console.error("加密失败：", err);
+            result.value = "";
+          }
+        };
+
+        const decryptAes = async () => {
+          if (!jsonData.value) return;
+          
+          try {
+            var encryptedData = jsonData.value;
+            if (checked.value) {
+              encryptedData = window.atob(
+                encryptedData?.split("**")?.[1] || encryptedData
+              );
+            }
+            const resultData = decryptAesBCB(encryptedData);
+            result.value = resultData;
+          } catch (err) {
+            console.error("解密失败：", err);
+            result.value = "";
+          }
+        };
+
+        // 新增：复制执行结果函数，复制右侧result文本框的所有内容
+        const copyResult = () => {
+          // 1. 判断结果是否为空，为空则提示并返回
+          if (!result.value) {
+            console.warn("复制失败：暂无加解密结果可复制");
+            return;
+          }
+
+          // 2. 优先使用现代浏览器剪贴板API（兼容性好）
+          try {
+            navigator.clipboard.writeText(result.value).then(() => {
+              console.log("复制成功：加解密结果已存入剪贴板");
+            }).catch((err) => {
+              // 3. 兼容老浏览器，使用临时文本域实现复制
+              const tempTextarea = document.createElement("textarea");
+              tempTextarea.value = result.value;
+              document.body.appendChild(tempTextarea);
+              tempTextarea.select();
+              document.execCommand("copy");
+              document.body.removeChild(tempTextarea);
+              console.log("兼容模式复制成功：加解密结果已存入剪贴板");
+            });
+          } catch (err) {
+            console.error("复制失败：", err);
+          }
+        };
+
+        // 4. 新增返回copyResult函数，确保按钮能调用
+        return {
+          jsonData,
+          key,
+          iv,
+          result,
+          selectValue,
+          checked,
+          options,
+          encryptAes,
+          decryptAes,
+          copyResult // 新增返回复制函数
+        };
+      },
+    }).mount("#app");
+  </script>
+</body>
+</html>
