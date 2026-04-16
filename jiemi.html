@@ -1,37 +1,37 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <title>AES 本地加解密工具</title>
-  <!-- 1. 引入 ElementPlus 样式（必须，否则组件样式错乱） -->
-  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
-  <!-- 保留所有原有样式，无任何修改 -->
-  <style>
+
+
+
+
+
+
+    
+  
+  
     /* 全局页面重置，确保布局无默认边距 */
-    body {
-      margin: 0;
-      padding: 20px 0;
-      box-sizing: border-box;
-    }
+    身体 {
+      边距：0;
+       
+
+    输入：}
 
     /* 整体容器：左右文本框 + 中间组件，水平布局 */
-    #app {
-      width: 98%;
-      max-width: 1600px;
-      margin: 0 auto;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 20px;
-    }
+    #应用程序 {
+      宽度：98%;
+      最大宽度：1600像素;
+      边距：0 自动;
+      显示：伸缩;
+      对齐项目：弹性起始;
+      内容对齐：两端对齐;
+      间隙：20像素;
+    输入：}
 
     /* 左右两侧文本框容器：宽度不变（45%），高度翻倍保留 */
-    .content-column {
-      width: 45%; /* 宽度保持不变，符合需求 */
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
+    .内容列 {
+      宽度：45%；/* 宽度保持不变，符合需求 */
+      显示：伸缩;
+      弹性方向：列;
+      间隙：10像素;
+    输入：}
 
     /* 文本框高度保持800px（之前翻倍后的效果），宽度随容器不变 */
     .content-column .el-textarea {
